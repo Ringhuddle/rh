@@ -21,7 +21,7 @@ path = "src/lib.rs"
 
 # A thin client: the shared types and rules come from ringhuddle-api.
 [dependencies]
-rh_api = { package = "ringhuddle-api", path = "../ringhuddle-api", version = "0.13.0" }
+rh_api = { package = "ringhuddle-api", path = "../ringhuddle-api", version = "0.14.0" }
 chrono = { version = "0.4", features = ["clock"] }
 clap = { version = "4", features = ["derive"] }
 reqwest = { version = "0.13", features = ["json", "query", "rustls"], default-features = false }

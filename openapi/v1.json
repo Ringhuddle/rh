@@ -2899,7 +2899,7 @@
   "info": {
     "description": "Everything a RingHuddle customer can do on the site, for scripts, apps and agents. `rh`, the command line client, is built on it.\n\n**Authentication.** Send an API key as `Authorization: Bearer <key>`. Keys are made on the account page, after two-step verification. A key has scopes: `read` for every read, `write` for every change; without the scope a request gets `403 insufficient_scope`.\n\n**Errors.** Every failure has the same body: `error`, a stable code to branch on, and `message`, written for people. Some codes add fields beside them.\n\n**Rate limits.** 120 requests a minute per key, in bursts of up to 60; past that, `429 too_many_requests` with `Retry-After`.\n\n**Dry runs.** Every change takes `?dry_run=true`: it's checked as if for real and nothing is saved. The reply is the real one, with `\"dry_run\": true`.\n\n**Retrying.** Operations that list an `Idempotency-Key` header parameter take one: a retry with the same key and request gets the first reply again (`Idempotent-Replayed: true`) and doesn't act. The rest are safe to repeat, or only open another Checkout page or link when repeated.\n\n**Money.** The API never charges a card, and can't set one up to be charged. Starting a ring group and buying minutes answer with a Stripe Checkout page for a person to pay on; deleting a ring group answers with a link to the site's confirmation. Auto-reload can be turned off here, but turning it on is refused with `403 confirm_on_site` and `confirm_url`, the site page where a person does it.",
     "title": "RingHuddle API",
-    "version": "0.13.0"
+    "version": "0.14.0"
   },
   "openapi": "3.1.0",
   "paths": {
