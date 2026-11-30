@@ -1,0 +1,28 @@
+[package]
+name = "ringhuddle-api"
+description = "The RingHuddle API's request and response types, error codes and call-flow text format, shared by the server and its clients."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme = "README.md"
+keywords = ["ringhuddle", "telephony", "api", "call-forwarding"]
+categories = ["api-bindings"]
+
+# Clients depend on this crate, so it stays light: serialization only.
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+unicode-normalization = "0.1"
+# The server derives its API reference from these types; clients leave it off.
+schemars = { version = "1", optional = true, features = ["chrono04"] }
+
+[features]
+schema = ["dep:schemars"]
+
+[dev-dependencies]
+proptest = "1"

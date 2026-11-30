@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["crates/ringhuddle-api", "crates/rh"]
+
+[workspace.package]
+version = "0.13.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Ringhuddle/rh"
+homepage = "https://ringhuddle.com"
+authors = ["Ron Gorodetzky"]
+
+# The config used by 'dist'.
+[profile.dist]
+inherits = "release"
+lto = "thin"
