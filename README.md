@@ -21,15 +21,29 @@ server serves it.
 
 ## Installing
 
-From source, with a Rust toolchain:
+On macOS and Linux:
 
 ```sh
-cargo install --git https://github.com/Ringhuddle/rh ringhuddle-cli
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Ringhuddle/rh/releases/latest/download/ringhuddle-cli-installer.sh | sh
 ```
 
-Release builds for Linux, macOS and Windows, with shell and PowerShell
-installers, will be on the [releases page](https://github.com/Ringhuddle/rh/releases)
-from the first release.
+On Windows, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/Ringhuddle/rh/releases/latest/download/ringhuddle-cli-installer.ps1 | iex"
+```
+
+The [releases page](https://github.com/Ringhuddle/rh/releases) has the
+archives behind them, with checksums, for macOS (Apple silicon and Intel),
+Linux (x86-64 and ARM64, glibc and musl) and Windows.
+
+With a Rust toolchain:
+
+```sh
+cargo install ringhuddle-cli
+```
+
+Either way the command is `rh`.
 
 ## Signing in
 
