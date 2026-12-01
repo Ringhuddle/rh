@@ -1,0 +1,21 @@
+# Inserted by dist into each build job of release.yml, before its own
+# "Install dist" (dist-workspace.toml, github-build-setup).
+#
+# dist's own step runs `curl ... | sh` without pipefail, so a failed download
+# passes and the build fails a step later with "dist: command not found"
+# (v0.15.0's first run, 2026-12-01). This installs it first, retrying, and
+# fails here if it can't; dist's step then reinstalls over it, and if that
+# download fails silently this copy is still there. Windows's installer is
+# PowerShell's irm, which already fails on a bad download.
+- name: Install dist, retrying
+  if: runner.os != 'Windows'
+  shell: bash
+  run: |
+    for attempt in 1 2 3; do
+      if ${{ matrix.install_dist.run }} && command -v dist; then
+        exit 0
+      fi
+      echo "dist install failed (attempt $attempt); retrying in 15s"
+      sleep 15
+    done
+    exit 1

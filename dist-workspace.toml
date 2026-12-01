@@ -17,6 +17,8 @@ install-path = "CARGO_HOME"
 install-updater = false
 # crates.io, by trusted publishing (.github/workflows/publish-crates.yml)
 publish-jobs = ["./publish-crates"]
+# Steps dist puts in each build job before its own install (see the file)
+github-build-setup = "../build-setup.yml"
 
 # macos-14, dist 0.30.4's default for Apple silicon, no longer gets a runner
 [dist.github-custom-runners]

@@ -127,6 +127,18 @@ jobs:
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
             echo "$HOME/.cargo/bin" >> $GITHUB_PATH
           fi
+      - name: "Install dist, retrying"
+        if: "runner.os != 'Windows'"
+        run: |
+          for attempt in 1 2 3; do
+            if ${{ matrix.install_dist.run }} && command -v dist; then
+              exit 0
+            fi
+            echo "dist install failed (attempt $attempt); retrying in 15s"
+            sleep 15
+          done
+          exit 1
+        shell: "bash"
       - name: Install dist
         run: ${{ matrix.install_dist.run }}
       # Get the dist-manifest
