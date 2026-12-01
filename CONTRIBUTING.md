@@ -26,8 +26,9 @@ each released version of `rh` against the real server.
   server uses this crate too, so a change here is a change to what the API
   means. Within `/api/v1` changes are additive only: a field, an operation or
   an enum value can be added, never removed, renamed or made required.
-  `openapi/v1.json` is the server's description of the API; a type here must
-  agree with it.
+  The server's description of the API,
+  <https://ringhuddle.com/api/v1/openapi.json>, is generated from these
+  types; a change here must agree with it.
 - `crates/rh` is the command line. It stays a thin client: anything the server
   decides, `rh` asks the server; anything a client can check before sending,
   it checks with `ringhuddle-api`.

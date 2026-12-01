@@ -16,8 +16,9 @@ This repository holds both:
 | [`ringhuddle-cli`](crates/rh) | The `rh` binary |
 | [`ringhuddle-api`](crates/ringhuddle-api) | The API's request and reply types, error codes and call-flow text format, for any Rust client |
 
-[`openapi/v1.json`](openapi/v1.json) is the API's OpenAPI description, as the
-server serves it.
+The API's OpenAPI description is served by the server, always current:
+<https://ringhuddle.com/api/v1/openapi.json>. The reference and guides are at
+<https://ringhuddle.com/developers>.
 
 ## Installing
 
