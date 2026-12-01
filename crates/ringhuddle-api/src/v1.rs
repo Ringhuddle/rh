@@ -653,6 +653,7 @@ fn calendar_url(url: &str) -> Result<(), FieldError> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum CalendarKind {
     /// An event changes the call only with a `ringhuddle:` line.
     #[default]
@@ -1555,6 +1556,7 @@ pub fn clock(secs: i64) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum LegOutcome {
     /// Joined the call: pressed 1 at the voicemail guard, or picked up with
     /// the guard off.

@@ -1074,6 +1074,8 @@ fn call_lines(c: &v1::Call) -> String {
             v1::LegOutcome::Connected => "answered",
             v1::LegOutcome::Declined => "picked up, didn't press 1",
             v1::LegOutcome::NoAnswer => "rang, no answer",
+            // An outcome added to ringhuddle-api after this was written.
+            _ => "rang",
         };
         let mut notes = Vec::new();
         if l.duration_seconds > 0 {
@@ -1993,6 +1995,8 @@ async fn preview_calendar(
         let marked = match p.kind {
             v1::CalendarKind::Ical => "with a ringhuddle: line",
             v1::CalendarKind::Airbnb => "stays with a guest code",
+            // A kind added to ringhuddle-api after this was written.
+            _ => "marked for RingHuddle",
         };
         let mut out = format!(
             "{}{name} gives {} events in the next 90 days, {} {marked}.\n",
