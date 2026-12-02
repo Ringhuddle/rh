@@ -31,6 +31,8 @@
 //!   told by the compiler when a rule is added. A new variant there is a
 //!   breaking release. So are closed sets (a move is `Up` or `Down`; a
 //!   lookup finds one, none or many).
+//! - [`v1::KeyPermission`], a value a client sends, is marked as well, so
+//!   one can be added to it.
 //! - The structs aren't marked, so they can still be built with a literal,
 //!   but a new field may arrive in a minor release. A client that builds a
 //!   reply type (in a test, say) should use `..Default::default()` where it

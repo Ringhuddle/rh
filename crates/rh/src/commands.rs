@@ -586,7 +586,10 @@ async fn login(
     json: bool,
     io: &mut Io<'_>,
 ) -> Outcome {
-    let key = if args.paste || (!args.device && !io.stdin_is_terminal) {
+    // --read-only is something only the device flow can ask for, so it never
+    // waits on stdin for a key.
+    let by_code = args.device || args.read_only || io.stdin_is_terminal;
+    let key = if args.paste || !by_code {
         pasted_key(io)?
     } else {
         device_key(&args, target, io).await?
@@ -1445,6 +1448,7 @@ async fn device_key(args: &LoginArgs, target: &Target, io: &mut Io<'_>) -> Resul
             .name
             .clone()
             .unwrap_or_else(|| format!("rh on {computer}")),
+        permission: args.read_only.then_some(v1::KeyPermission::Read),
     };
     start.check().map_err(refused)?;
     let login: v1::DeviceLogin = client
@@ -1471,6 +1475,9 @@ async fn device_key(args: &LoginArgs, target: &Target, io: &mut Io<'_>) -> Resul
             )
             .await;
         match poll {
+            Ok(got) if args.read_only && got.key.scopes != READ_ONLY_SCOPES => {
+                return Err(not_read_only(&target.base_url, got).await)
+            }
             Ok(got) => return Ok(got.api_key),
             Err(f) if f.error == "authorization_pending" => {}
             // RFC 8628 §3.5: wait 5 seconds longer from now on.
@@ -1478,6 +1485,44 @@ async fn device_key(args: &LoginArgs, target: &Target, io: &mut Io<'_>) -> Resul
             Err(f) => return Err(f),
         }
     }
+}
+
+/// The scopes of a key that can only read, which is what `--read-only`
+/// asks for.
+const READ_ONLY_SCOPES: &str = "read";
+
+/// `rh login --read-only` was handed a key that can do more. A server that
+/// knows the request never does this; one from before it ignores the field
+/// and the person is offered a key that writes. `rh` was told to hold a
+/// read-only key, so it doesn't keep this one: it revokes it (the key can
+/// write, so it can revoke itself) and says what happened.
+async fn not_read_only(base_url: &str, got: v1::DeviceKey) -> Failure {
+    let path = format!("/api-keys/{}", got.key.id);
+    let revoked: Outcome<v1::ApiKeyRevoked> = Client::new(base_url, &got.api_key)
+        .delete(&path, false)
+        .await;
+    let revoked = revoked.is_ok();
+    let mut f = Failure::new(
+        Exit::Failed,
+        "not_read_only",
+        format!(
+            "Asked for a read-only key, but the key approved can do more ({}). {} Nothing was saved. \
+             The server may not know this request yet.",
+            got.key.scopes,
+            if revoked {
+                "rh revoked it.".to_string()
+            } else {
+                format!(
+                    "rh couldn't revoke it: revoke \"{}\" on your account page.",
+                    got.key.name
+                )
+            }
+        ),
+    );
+    f.details.insert("scopes".into(), got.key.scopes.into());
+    f.details.insert("api_key_id".into(), got.key.id.into());
+    f.details.insert("revoked".into(), revoked.into());
+    f
 }
 
 /// What a key can reach, for people: full access, or its ring groups' ids.

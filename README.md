@@ -52,6 +52,7 @@ Make an API key on your RingHuddle account page, then:
 
 ```sh
 rh login                      # shows a code to approve on the site, then saves the key
+rh login --read-only          # the same, for a key that can look and change nothing
 rh login --paste              # or paste a key from the account page; rh checks it first
 rh login --profile other --base-url https://other.example < key.txt
 rh profiles                   # which profiles are saved; * is the one in use
@@ -62,6 +63,13 @@ The key is read from stdin, never from the command line, so it stays out of
 shell history. Profiles are saved in `$RH_CONFIG`, else
 `$XDG_CONFIG_HOME/ringhuddle/config.json`, else
 `~/.config/ringhuddle/config.json`, readable by the owner only.
+
+On the page that approves `rh login` you choose what the key reaches and
+whether it is read-only. `rh login --read-only` asks for a read-only key up
+front: the page then offers no other kind, and the key has the `read` scope
+alone. Asking can only narrow the key. If the key that comes back can write
+all the same (a server from before this request ignores it), `rh` saves
+nothing, revokes that key and exits 1 with `not_read_only`.
 
 What applies, first match wins:
 
@@ -84,7 +92,7 @@ In CI, set `RH_API_KEY` and skip `rh login`.
 | `rh card` | Prints the page where you add or change the card, behind two-step verification |
 | `rh sessions list` | The browsers and devices signed in, most recently active first |
 | `rh sessions revoke <id>\|--all [--dry-run]` | Sign out one session, or every one |
-| `rh login [--paste] [--device] [--name]` | Sign in: in a terminal, shows a code to approve on the site and saves the key it gets; `--paste` (or a key piped in) saves a key made on the account page |
+| `rh login [--paste] [--device] [--read-only] [--name]` | Sign in: in a terminal, shows a code to approve on the site and saves the key it gets; `--read-only` asks for a key that can only read; `--paste` (or a key piped in) saves a key made on the account page |
 | `rh keys list` | The account's API keys (name, prefix, scopes, full access or which ring groups, last use), marking the one rh uses |
 | `rh activity [--key <id>] [--limit] [--cursor]` | What the account's keys changed in the last 90 days, refused ones and dry runs included |
 | `rh keys revoke <id> [--dry-run]` | Revoke a key, rh's own included; new keys are made on the site |
@@ -231,7 +239,7 @@ do-not-forward list), and save nothing.
   `{"error": "<code>", "message": "…", …}`: the server's code and details as it
   sent them, or one of `rh`'s own (`not_signed_in`, `config_error`,
   `file_error`, `unreachable`, `bad_reply`, `nothing_to_change`, `no_key`,
-  `ambiguous_name`).
+  `ambiguous_name`, `not_read_only`).
   Branch on `error`, not `message`.
 - A calendar's address is a password to it, so `rh calendar preview` and
   `rh calendar add` take `-` for the address and read it from the first

@@ -138,6 +138,10 @@ pub struct LoginArgs {
     /// Approve a code on the site even when stdin isn't a terminal.
     #[arg(long)]
     pub device: bool,
+    /// Ask for a key that can only read: you approve a code on the site,
+    /// which then offers no other kind of key.
+    #[arg(long, conflicts_with = "paste")]
+    pub read_only: bool,
     /// What to call this key (default: "rh on <this computer>").
     #[arg(long)]
     pub name: Option<String>,

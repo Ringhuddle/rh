@@ -1175,6 +1175,22 @@ pub struct StartDeviceLogin {
     /// What the program calls itself, shown to the person approving, e.g.
     /// `"rh on laptop"`. Becomes the key's name unless they change it.
     pub client_name: String,
+    /// `"read"` asks for a key that can only read. The approval page then
+    /// says so and offers no other kind, and the key has the `read` scope
+    /// alone. Left out, the person approving chooses. Any other value is
+    /// refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission: Option<KeyPermission>,
+}
+
+/// What a program can ask for its key to be held to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum KeyPermission {
+    /// Read only: the `read` scope alone.
+    Read,
 }
 
 impl Check for StartDeviceLogin {
@@ -2378,6 +2394,52 @@ mod tests {
             serde_json::to_value(CalendarKind::Airbnb).unwrap(),
             serde_json::json!("airbnb")
         );
+    }
+
+    #[test]
+    fn a_device_login_asks_for_a_read_only_key_or_says_nothing() {
+        let plain = StartDeviceLogin {
+            client_name: "rh on laptop".into(),
+            permission: None,
+        };
+        // Nothing asked: the field isn't sent, so the request is the one a
+        // server from before the field knows.
+        let unsaid = r#"{"client_name":"rh on laptop"}"#;
+        assert_eq!(serde_json::to_string(&plain).unwrap(), unsaid);
+        assert_eq!(
+            serde_json::from_str::<StartDeviceLogin>(unsaid).unwrap(),
+            plain
+        );
+        let read_only = StartDeviceLogin {
+            permission: Some(KeyPermission::Read),
+            ..plain.clone()
+        };
+        let sent = r#"{"client_name":"rh on laptop","permission":"read"}"#;
+        assert_eq!(serde_json::to_string(&read_only).unwrap(), sent);
+        assert_eq!(
+            serde_json::from_str::<StartDeviceLogin>(sent).unwrap(),
+            read_only
+        );
+        assert_eq!(read_only.check(), Ok(()));
+        // `read` is the only value: a request can narrow the key, never
+        // widen it. Anything else doesn't parse, so the server refuses it
+        // and never reads it as "the person chooses".
+        for other in [
+            r#""read_write""#,
+            r#""read,write""#,
+            r#""write""#,
+            r#""Read""#,
+            r#""*""#,
+            r#""""#,
+            "true",
+            "1",
+        ] {
+            let body = format!(r#"{{"client_name":"rh","permission":{other}}}"#);
+            assert!(
+                serde_json::from_str::<StartDeviceLogin>(&body).is_err(),
+                "{other} was accepted"
+            );
+        }
     }
 
     #[test]
