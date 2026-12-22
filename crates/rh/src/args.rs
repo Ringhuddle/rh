@@ -128,6 +128,20 @@ pub enum Command {
 
     /// What the account's API keys changed in the last 90 days, newest first.
     Activity(ActivityArgs),
+
+    /// The name and postal address the account's invoices are billed to
+    /// ("Bill to"). They may differ from the card's.
+    #[command(subcommand)]
+    InvoiceDetails(InvoiceDetailsCommand),
+
+    /// Where a ring group's number is used: printed with the number on the
+    /// group's invoices.
+    #[command(subcommand)]
+    ServiceAddress(ServiceAddressCommand),
+
+    /// A ring group's paid invoices, and each one's PDF.
+    #[command(subcommand)]
+    Invoices(InvoicesCommand),
 }
 
 #[derive(Args, Debug)]
@@ -336,6 +350,10 @@ pub struct CreateArgs {
     /// Have the server check it without opening a Checkout page.
     #[arg(long)]
     pub dry_run: bool,
+    /// Where the number will be used, optional: printed with it on the
+    /// group's invoices, the first one included.
+    #[command(flatten)]
+    pub service_address: ServiceAddressArgs,
 }
 
 #[derive(Args, Debug)]
@@ -779,4 +797,133 @@ pub struct RemoveCodeArgs {
     pub code: String,
     #[arg(long)]
     pub dry_run: bool,
+}
+
+/// A postal address, as flags. `--line1`, `--city` and `--country` are
+/// required whenever an address is given.
+#[derive(Args, Debug, Default)]
+pub struct AddressArgs {
+    /// Street address, PO box or company name.
+    #[arg(long)]
+    pub line1: Option<String>,
+    /// Apartment, suite, unit or building.
+    #[arg(long)]
+    pub line2: Option<String>,
+    /// City or town.
+    #[arg(long)]
+    pub city: Option<String>,
+    /// State, province or region, e.g. CA.
+    #[arg(long)]
+    pub state: Option<String>,
+    /// ZIP or postal code.
+    #[arg(long)]
+    pub postal_code: Option<String>,
+    /// Two-letter country code, e.g. US.
+    #[arg(long)]
+    pub country: Option<String>,
+}
+
+/// A ring group's service address, as flags: an address, and optionally
+/// who or what is there.
+#[derive(Args, Debug, Default)]
+#[command(next_help_heading = "Service address")]
+pub struct ServiceAddressArgs {
+    /// Who or what is at the address, printed first, like the addressee on
+    /// an envelope (e.g. "Smith Auto Repair"). Never the ring group's name.
+    #[arg(long)]
+    pub address_name: Option<String>,
+    #[command(flatten)]
+    pub address: AddressArgs,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum InvoiceDetailsCommand {
+    /// The name and address the account's invoices are billed to.
+    Get,
+    /// Set the name and address invoices are billed to, from the next
+    /// invoice. Replaces both: a name or address left out is cleared.
+    Set(SetInvoiceDetailsArgs),
+    /// Clear the name and address invoices are billed to.
+    Clear(DryRunArgs),
+}
+
+#[derive(Args, Debug)]
+#[command(group(
+    clap::ArgGroup::new("details")
+        .required(true)
+        .multiple(true)
+        .args(["name", "line1", "line2", "city", "state", "postal_code", "country"])
+))]
+pub struct SetInvoiceDetailsArgs {
+    /// A person's or business's name, e.g. "Acme Property Management LLC".
+    #[arg(long)]
+    pub name: Option<String>,
+    #[command(flatten)]
+    pub address: AddressArgs,
+    /// Have the server check it without saving it.
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct DryRunArgs {
+    /// Have the server check it without saving it.
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ServiceAddressCommand {
+    /// A ring group's service address.
+    Get {
+        /// Ring group: its id, or its name when no other group has that name.
+        group: String,
+    },
+    /// Set a ring group's service address, printed with its number on its
+    /// invoices from the next one. Replaces the whole address, its name
+    /// line included: what is left out is cleared.
+    Set(SetServiceAddressArgs),
+    /// Clear a ring group's service address: its invoices from the next one
+    /// show its number alone.
+    Clear(PauseArgs),
+}
+
+#[derive(Args, Debug)]
+#[command(group(
+    clap::ArgGroup::new("address")
+        .required(true)
+        .multiple(true)
+        .args(["address_name", "line1", "line2", "city", "state", "postal_code", "country"])
+))]
+pub struct SetServiceAddressArgs {
+    /// Ring group: its id, or its name when no other group has that name.
+    pub group: String,
+    /// Have the server check it without saving it.
+    #[arg(long)]
+    pub dry_run: bool,
+    #[command(flatten)]
+    pub address: ServiceAddressArgs,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum InvoicesCommand {
+    /// A ring group's paid invoices, newest first.
+    List {
+        /// Ring group: its id, or its name when no other group has that name.
+        group: String,
+    },
+    /// One invoice, with fresh links to its PDF and its page (they expire;
+    /// run this again for new ones). -o saves the PDF.
+    Get(GetInvoiceArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct GetInvoiceArgs {
+    /// Ring group: its id, or its name when no other group has that name.
+    pub group: String,
+    /// Invoice id (in_…, from `rh invoices list`).
+    pub invoice: String,
+    /// Save the PDF to this file.
+    #[arg(short, long)]
+    pub out: Option<PathBuf>,
 }

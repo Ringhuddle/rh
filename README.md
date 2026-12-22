@@ -1,8 +1,8 @@
 # `rh`, the RingHuddle command line
 
 `rh` manages a [RingHuddle](https://ringhuddle.com) account from a terminal or
-a script: call flows as text files, snoozes, gate codes, calendars, webhooks
-and the account, over the RingHuddle API (`/api/v1`).
+a script: call flows as text files, snoozes, gate codes, calendars, webhooks,
+invoices and the account, over the RingHuddle API (`/api/v1`).
 
 It is a thin client. The request and reply types, the call-flow parser and the
 field checks come from [`ringhuddle-api`](crates/ringhuddle-api), the same
@@ -102,7 +102,7 @@ In CI, set `RH_API_KEY` and skip `rh login`.
 | `rh groups get <group>` | One group's settings, steps and forwarding numbers, with their ids, then its warnings (a phone that keeps sending calls to voicemail) and the `rh` command that deals with each |
 | `rh groups update <group> [--name] [--voicemail-guard true\|false] [--show-caller-number true\|false] [--timezone] [--dry-run]` | Change a group's settings |
 | `rh available-numbers <area code> [--contains GATE]` | RingHuddle numbers for sale |
-| `rh groups create <phone> --name <name> [--dry-run]` | Prints the Stripe Checkout page for a new group's subscription; the group appears once it's paid |
+| `rh groups create <phone> --name <name> [service address] [--dry-run]` | Prints the Stripe Checkout page for a new group's subscription; the group appears once it's paid. The service address (the flags of `rh service-address set`) is optional, and printed on its invoices from the first |
 | `rh groups delete <group>` | Prints the link to confirm the delete on the site; deletes nothing itself |
 | `rh groups pause <group> [--dry-run]` / `rh groups resume <group> [--dry-run]` | Turn callers away until it's resumed / take calls again |
 | `rh now <group>` | What a call to the group does right now, and when that next changes |
@@ -131,6 +131,14 @@ In CI, set `RH_API_KEY` and skip `rh login`.
 | `rh webhooks test <id> [--dry-run]` | Queue a `ping` to it |
 | `rh webhooks rotate <id> [--dry-run]` | Give it a new signing secret, printed once; the old one also signs for 24 hours |
 | `rh webhooks remove <id> [--dry-run]` | Remove it and what was waiting to be sent |
+| `rh invoice-details get` | The name and postal address the account's invoices are billed to ("Bill to") |
+| `rh invoice-details set [--name] [--line1 --city --country [--line2] [--state] [--postal-code]] [--dry-run]` | Set them, from the next invoice; they may differ from the card's. Replaces both: a name or address left out is cleared |
+| `rh invoice-details clear [--dry-run]` | Clear the name and address |
+| `rh service-address get <group>` | Where the group's number is used, printed with the number on its invoices |
+| `rh service-address set <group> --line1 --city --country [--address-name] [--line2] [--state] [--postal-code] [--dry-run]` | Set it, from the next invoice. `--address-name` is who or what is there ("Smith Auto Repair"), printed first; the whole, on one line, fits in 140 characters. Replaces the whole address: what is left out is cleared |
+| `rh service-address clear <group> [--dry-run]` | Clear it: its invoices show the number alone |
+| `rh invoices list <group>` | The group's paid invoices, newest first |
+| `rh invoices get <group> <invoice> [-o file.pdf]` | Links to one invoice's PDF and its Stripe page, fetched fresh (they expire); `-o` saves the PDF |
 | `rh check <file\|->` | Check a call-flow file without sending anything, and print it as `rh` would send it |
 
 ### Naming a ring group
@@ -245,6 +253,9 @@ do-not-forward list), and save nothing.
   `rh calendar add` take `-` for the address and read it from the first
   line of stdin, which keeps it out of the shell's history
   (`rh calendar add <group> - < address.txt`). No reply carries it back.
+- `rh invoices get -o` reads the PDF from the link the server gives (at
+  Stripe) without sending the API key, and only from an `https` link (or
+  the API's own host).
 - `rh numbers add`, `rh numbers move`, `rh steps move`, `rh codes add` and
   `rh calendar add` aren't idempotent, so they send an `Idempotency-Key` and
   retry once with it if the connection or the server fails. Pass

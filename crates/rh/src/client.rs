@@ -90,6 +90,53 @@ impl Client {
         self.send(self.request(Method::DELETE, path, dry_run)).await
     }
 
+    /// The file at `url`, an address the server gave (an invoice's PDF, at
+    /// Stripe), read without the API key: the key is for the API alone.
+    /// Only an https address is fetched, or one on the API's own host (a
+    /// server on this machine, in tests).
+    pub async fn download(&self, url: &str) -> Outcome<Vec<u8>> {
+        let refused = || {
+            Failure::new(
+                Exit::Failed,
+                "bad_reply",
+                format!("{} gave a link rh won't follow: {url}", self.base_url),
+            )
+        };
+        let parsed = reqwest::Url::parse(url).map_err(|_| refused())?;
+        let api = reqwest::Url::parse(&self.base_url).ok();
+        let same_host = api.as_ref().is_some_and(|a| {
+            a.scheme() == parsed.scheme()
+                && a.host_str() == parsed.host_str()
+                && a.port_or_known_default() == parsed.port_or_known_default()
+        });
+        if parsed.scheme() != "https" && !same_host {
+            return Err(refused());
+        }
+        let res = self.http.get(parsed).send().await.map_err(|e| {
+            Failure::new(
+                Exit::Unreachable,
+                "unreachable",
+                format!("Couldn't download {url}: {e}"),
+            )
+        })?;
+        let status = res.status();
+        if !status.is_success() {
+            return Err(Failure::new(
+                Exit::Failed,
+                "bad_reply",
+                format!("{url} answered {status}. Run the command again for a fresh link."),
+            ));
+        }
+        let bytes = res.bytes().await.map_err(|e| {
+            Failure::new(
+                Exit::Unreachable,
+                "unreachable",
+                format!("The download from {url} broke: {e}"),
+            )
+        })?;
+        Ok(bytes.to_vec())
+    }
+
     /// For a request that isn't idempotent: sends it with `idempotency_key`,
     /// and if the connection failed or the server failed, sends it once more
     /// with the same key. The server acts on the key at most once, so the

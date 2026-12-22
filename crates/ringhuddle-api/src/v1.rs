@@ -11,6 +11,9 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+mod invoices;
+pub use invoices::*;
+
 /// One rejected request field.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldError {
@@ -352,12 +355,35 @@ pub struct AvailableNumbers {
 pub struct CreateRingGroup {
     pub name: String,
     pub phone_number: String,
+    /// Where the number will be used, optional: printed with it on the
+    /// group's invoices, the first one included. Set or change it later
+    /// with `PUT /ring-groups/{ring_group_id}/service-address`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_address: Option<PostalAddress>,
 }
 
 impl CreateRingGroup {
     /// The number's area code, once [`Check::check`] has passed.
     pub fn area_code(&self) -> &str {
         &self.phone_number[2..5]
+    }
+
+    /// The service address as checked and stored: trimmed, and `None` when
+    /// blank.
+    pub fn service_address(&self) -> Option<PostalAddress> {
+        ServiceAddress {
+            address: self.service_address.clone(),
+        }
+        .normalized()
+        .address
+    }
+
+    /// The service address's checks, those of `service_address.set`.
+    pub fn check_service_address(&self) -> Result<(), AddressError> {
+        ServiceAddress {
+            address: self.service_address.clone(),
+        }
+        .check_service_address()
     }
 }
 
@@ -371,7 +397,14 @@ impl Check for CreateRingGroup {
                 "Use a number from /available-numbers, like +15105550123",
             ));
         }
-        Ok(())
+        self.check_service_address().map_err(|e| {
+            // `name` alone would read as the group's.
+            let field = match e.field {
+                "name" => "service_address.name",
+                other => other,
+            };
+            AddressError { field, ..e }.into()
+        })
     }
 }
 

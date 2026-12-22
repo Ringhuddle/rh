@@ -26,7 +26,8 @@
 //!   `_` arm, and a new value is not a breaking change.
 //! - The errors of this crate's own checks ([`phone::PhoneValidationError`],
 //!   [`text::SanitizationError`], [`text::LabelError`],
-//!   [`dsl::CallFlowDslError`], [`dsl::CodeLabelError`]) aren't marked, so a
+//!   [`dsl::CallFlowDslError`], [`dsl::CodeLabelError`],
+//!   [`v1::AddressProblem`]) aren't marked, so a
 //!   client that explains each one (the server does, in two languages) is
 //!   told by the compiler when a rule is added. A new variant there is a
 //!   breaking release. So are closed sets (a move is `Up` or `Down`; a

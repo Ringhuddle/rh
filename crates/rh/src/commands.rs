@@ -18,6 +18,10 @@ use crate::args::{
     PreviewCalendarArgs, RemoveCodeArgs, SetStepArgs, StayArgs, StepsCommand, UpdateCalendarArgs,
     UpdateCodeArgs,
 };
+use crate::args::{
+    AddressArgs, DryRunArgs, GetInvoiceArgs, InvoiceDetailsCommand, InvoicesCommand,
+    ServiceAddressArgs, ServiceAddressCommand, SetInvoiceDetailsArgs, SetServiceAddressArgs,
+};
 use crate::client::Client;
 use crate::config::{self, Target};
 use crate::{diff, Cli, Exit, Failure, Io, Outcome};
@@ -165,6 +169,34 @@ pub async fn dispatch(cli: Cli, io: &mut Io<'_>) -> Outcome {
         Command::Keys(KeysCommand::List) => list_keys(&target, json, io).await,
         Command::Keys(KeysCommand::Revoke(args)) => revoke_key(args, &target, json, io).await,
         Command::Activity(args) => activity(args, &target, json, io).await,
+        Command::InvoiceDetails(InvoiceDetailsCommand::Get) => {
+            let d: v1::InvoiceDetails = client(&target)?.get("/invoice-details").await?;
+            show(io, json, &d, |d| bill_to(&d.name, &d.address))
+        }
+        Command::InvoiceDetails(InvoiceDetailsCommand::Set(args)) => {
+            set_invoice_details(args, &target, json, io).await
+        }
+        Command::InvoiceDetails(InvoiceDetailsCommand::Clear(args)) => {
+            put_invoice_details(v1::InvoiceDetails::default(), args, &target, json, io).await
+        }
+        Command::ServiceAddress(ServiceAddressCommand::Get { group }) => {
+            let path = format!(
+                "/ring-groups/{}/service-address",
+                group_id(&target, &group).await?
+            );
+            let a: v1::ServiceAddress = client(&target)?.get(&path).await?;
+            show(io, json, &a, |a| service_address_line(&a.address))
+        }
+        Command::ServiceAddress(ServiceAddressCommand::Set(args)) => {
+            set_service_address(args, &target, json, io).await
+        }
+        Command::ServiceAddress(ServiceAddressCommand::Clear(args)) => {
+            put_service_address(&args.group, None, args.dry_run, &target, json, io).await
+        }
+        Command::Invoices(InvoicesCommand::List { group }) => {
+            list_invoices(&group, &target, json, io).await
+        }
+        Command::Invoices(InvoicesCommand::Get(args)) => get_invoice(args, &target, json, io).await,
         Command::Webhooks(WebhooksCommand::List) => list_webhooks(&target, json, io).await,
         Command::Webhooks(WebhooksCommand::Add(args)) => add_webhook(args, &target, json, io).await,
         Command::Webhooks(WebhooksCommand::Test(args)) => {
@@ -320,6 +352,253 @@ async fn remove_webhook(
             format!("Removed {}.\n", d.webhook_id)
         }
     })
+}
+
+// ─── Invoices ───────────────────────────────────────────────────────────────
+
+/// The address the flags give, or `None` when none of them is given.
+fn address(a: AddressArgs, name: Option<String>) -> Option<v1::PostalAddress> {
+    let given = name.is_some()
+        || [
+            &a.line1,
+            &a.line2,
+            &a.city,
+            &a.state,
+            &a.postal_code,
+            &a.country,
+        ]
+        .iter()
+        .any(|f| f.is_some());
+    given.then(|| v1::PostalAddress {
+        name,
+        line1: a.line1.unwrap_or_default(),
+        line2: a.line2,
+        city: a.city.unwrap_or_default(),
+        state: a.state,
+        postal_code: a.postal_code,
+        country: a.country.unwrap_or_default(),
+    })
+}
+
+fn service_address(a: ServiceAddressArgs) -> Option<v1::PostalAddress> {
+    address(a.address, a.address_name)
+}
+
+/// An address given as flags that are all blank would clear it: that is
+/// `clear`, said on purpose, not a `set` with empty values.
+fn not_blank(a: Option<v1::PostalAddress>, clear: &str) -> Outcome<Option<v1::PostalAddress>> {
+    match a {
+        Some(a) if a.is_blank() => Err(Failure::new(
+            Exit::Usage,
+            "nothing_to_change",
+            format!("Every address field given is empty. To remove the address, use `{clear}`."),
+        )),
+        a => Ok(a),
+    }
+}
+
+fn bill_to(name: &Option<String>, address: &Option<v1::PostalAddress>) -> String {
+    format!(
+        "Name:    {}\nAddress: {}\n",
+        name.as_deref().unwrap_or("(none)"),
+        address
+            .as_ref()
+            .map(v1::PostalAddress::one_line)
+            .unwrap_or_else(|| "(none)".into())
+    )
+}
+
+fn service_address_line(a: &Option<v1::PostalAddress>) -> String {
+    match a {
+        Some(a) => format!("Service address: {}\n", a.one_line()),
+        None => "No service address: its invoices show its number alone.\n".into(),
+    }
+}
+
+async fn set_invoice_details(
+    args: SetInvoiceDetailsArgs,
+    target: &Target,
+    json: bool,
+    io: &mut Io<'_>,
+) -> Outcome {
+    let req = v1::InvoiceDetails {
+        address: not_blank(address(args.address, None), "rh invoice-details clear")?,
+        name: args.name,
+    };
+    if req.address.is_none() && req.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
+        return Err(Failure::new(
+            Exit::Usage,
+            "nothing_to_change",
+            "The name given is empty. To remove the name and address, use \
+             `rh invoice-details clear`.",
+        ));
+    }
+    put_invoice_details(
+        req,
+        DryRunArgs {
+            dry_run: args.dry_run,
+        },
+        target,
+        json,
+        io,
+    )
+    .await
+}
+
+async fn put_invoice_details(
+    req: v1::InvoiceDetails,
+    args: DryRunArgs,
+    target: &Target,
+    json: bool,
+    io: &mut Io<'_>,
+) -> Outcome {
+    req.check().map_err(refused)?;
+    let saved: v1::InvoiceDetailsSaved = client(target)?
+        .send_json(Method::PUT, "/invoice-details", &req, args.dry_run)
+        .await?;
+    show(io, json, &saved, |s| {
+        let head = if s.dry_run {
+            "Dry run: the server accepted it. Nothing was saved. It would bill invoices to:"
+        } else {
+            "Saved. Invoices from the next one are billed to:"
+        };
+        format!("{head}\n{}", bill_to(&s.name, &s.address))
+    })
+}
+
+async fn set_service_address(
+    args: SetServiceAddressArgs,
+    target: &Target,
+    json: bool,
+    io: &mut Io<'_>,
+) -> Outcome {
+    let a = not_blank(
+        service_address(args.address),
+        "rh service-address clear <group>",
+    )?;
+    put_service_address(&args.group, a, args.dry_run, target, json, io).await
+}
+
+async fn put_service_address(
+    group: &str,
+    address: Option<v1::PostalAddress>,
+    dry_run: bool,
+    target: &Target,
+    json: bool,
+    io: &mut Io<'_>,
+) -> Outcome {
+    let req = v1::ServiceAddress { address };
+    req.check().map_err(refused)?;
+    let path = format!(
+        "/ring-groups/{}/service-address",
+        group_id(target, group).await?
+    );
+    let saved: v1::ServiceAddressSaved = client(target)?
+        .send_json(Method::PUT, &path, &req, dry_run)
+        .await?;
+    show(io, json, &saved, |s| {
+        let head = if s.dry_run {
+            "Dry run: the server accepted it. Nothing was saved.\n".to_string()
+        } else {
+            format!(
+                "Saved for {}; its invoices show it from the next one.\n",
+                s.ring_group_id
+            )
+        };
+        head + &service_address_line(&s.address)
+    })
+}
+
+/// An amount in cents, as `$35.00` in dollars and `35.00 EUR` otherwise.
+fn money(cents: i64, currency: &str) -> String {
+    let sign = if cents < 0 { "-" } else { "" };
+    let (whole, part) = (cents.abs() / 100, cents.abs() % 100);
+    if currency.eq_ignore_ascii_case("usd") {
+        format!("{sign}${whole}.{part:02}")
+    } else {
+        format!("{sign}{whole}.{part:02} {}", currency.to_ascii_uppercase())
+    }
+}
+
+fn invoice_line(i: &v1::Invoice) -> String {
+    format!(
+        "{}  {}  {}  {}",
+        i.date.get(..10).unwrap_or(&i.date),
+        money(i.amount_paid_cents, &i.currency),
+        i.number.as_deref().unwrap_or("(no number)"),
+        i.id
+    )
+}
+
+async fn list_invoices(group: &str, target: &Target, json: bool, io: &mut Io<'_>) -> Outcome {
+    let path = format!("/ring-groups/{}/invoices", group_id(target, group).await?);
+    let list: v1::Invoices = client(target)?.get(&path).await?;
+    show(io, json, &list, |l| {
+        if l.invoices.is_empty() {
+            return "No paid invoices for this ring group yet.\n".into();
+        }
+        let mut out: String = l.invoices.iter().map(|i| invoice_line(i) + "\n").collect();
+        out.push_str(&format!(
+            "The PDF: rh invoices get {} <id> -o invoice.pdf\n",
+            l.ring_group_id
+        ));
+        out
+    })
+}
+
+async fn get_invoice(
+    args: GetInvoiceArgs,
+    target: &Target,
+    json: bool,
+    io: &mut Io<'_>,
+) -> Outcome {
+    let path = format!(
+        "/ring-groups/{}/invoices/{}",
+        group_id(target, &args.group).await?,
+        segment(args.invoice.trim())?
+    );
+    let api = client(target)?;
+    let got: v1::InvoiceDownload = api.get(&path).await?;
+    let Some(out) = &args.out else {
+        return show(io, json, &got, |d| {
+            let mut text = format!("{}\nPDF:  {}\n", invoice_line(&d.invoice), d.pdf_url);
+            if let Some(page) = &d.page_url {
+                text.push_str(&format!("Page: {page}\n"));
+            }
+            text + "The links stop working after a while: run this again for fresh ones.\n"
+        });
+    };
+    if got.pdf_url.is_empty() {
+        return Err(Failure::new(
+            Exit::Failed,
+            "bad_reply",
+            format!("Stripe has no PDF for {} yet.", got.invoice.id),
+        ));
+    }
+    let pdf = api.download(&got.pdf_url).await?;
+    if !pdf.starts_with(b"%PDF-") {
+        return Err(Failure::new(
+            Exit::Failed,
+            "bad_reply",
+            format!(
+                "{} isn't a PDF. Run the command again for a fresh link.",
+                got.pdf_url
+            ),
+        ));
+    }
+    std::fs::write(out, &pdf).map_err(|e| {
+        Failure::new(
+            Exit::Failed,
+            "file_error",
+            format!("Can't write {}: {e}", out.display()),
+        )
+    })?;
+    let msg = format!(
+        "Saved invoice {} to {}.\n",
+        got.invoice.number.as_deref().unwrap_or(&got.invoice.id),
+        out.display()
+    );
+    show(io, json, &got, |_| msg)
 }
 
 // ─── Output ─────────────────────────────────────────────────────────────────
@@ -752,6 +1031,7 @@ async fn create(args: CreateArgs, target: &Target, json: bool, io: &mut Io<'_>) 
     let req = v1::CreateRingGroup {
         name: args.name,
         phone_number: args.phone_number,
+        service_address: service_address(args.service_address),
     };
     req.check().map_err(refused)?;
     let started: v1::CheckoutStarted = client(target)?
