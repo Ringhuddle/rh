@@ -105,6 +105,7 @@ mod tests {
             is_active: true,
             voicemail_guard: false,
             show_caller_number: false,
+            conference_members_only: false,
             first_call_at: None,
             timezone: "America/Los_Angeles".into(),
             minute_balance: 0,

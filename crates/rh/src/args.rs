@@ -378,6 +378,10 @@ pub struct UpdateArgs {
     /// (true or false). A withheld caller still shows the group's.
     #[arg(long)]
     pub show_caller_number: Option<bool>,
+    /// Let only the group's own phones call into its conferences (true or
+    /// false). Does nothing without a conference step.
+    #[arg(long)]
+    pub conference_members_only: Option<bool>,
     /// IANA timezone, e.g. America/Los_Angeles.
     #[arg(long)]
     pub timezone: Option<String>,

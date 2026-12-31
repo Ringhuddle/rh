@@ -99,6 +99,11 @@ pub struct RingGroupSummary {
     /// withheld or malformed caller number still shows the group's.
     #[serde(default)]
     pub show_caller_number: bool,
+    /// Only the group's own phones may call into its conferences: a call from
+    /// any other number, or a withheld one, is turned away. Without a
+    /// `conference` step in the call flow it does nothing.
+    #[serde(default)]
+    pub conference_members_only: bool,
     /// When the number first took a call. `None` for a new number that
     /// carriers may not route yet.
     #[serde(default)]
@@ -123,6 +128,11 @@ pub struct RingGroup {
     /// withheld or malformed caller number still shows the group's.
     #[serde(default)]
     pub show_caller_number: bool,
+    /// Only the group's own phones may call into its conferences: a call from
+    /// any other number, or a withheld one, is turned away. Without a
+    /// `conference` step in the call flow it does nothing.
+    #[serde(default)]
+    pub conference_members_only: bool,
     /// When the number first took a call. `None` for a new number that
     /// carriers may not route yet.
     #[serde(default)]
@@ -235,6 +245,12 @@ pub struct UpdateRingGroup {
     /// Show the caller's number on forwarded calls instead of the group's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_caller_number: Option<bool>,
+    /// Let only the group's own phones call into its conferences, to start one
+    /// or to join one. A phone may call in whatever its hours or snooze. Caller
+    /// ID can be faked, so this keeps out strangers and wrong numbers, not
+    /// someone determined to get in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conference_members_only: Option<bool>,
     /// An IANA zone, e.g. `America/Los_Angeles`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,
@@ -2218,6 +2234,36 @@ mod tests {
             }),
             "name"
         );
+    }
+
+    /// Left out, the members-only setting isn't sent, so an update of
+    /// something else can't change it; a server that doesn't send it reads
+    /// as off.
+    #[test]
+    fn a_members_only_conference_is_asked_for_by_name() {
+        assert_eq!(
+            serde_json::to_value(UpdateRingGroup::default()).unwrap(),
+            serde_json::json!({})
+        );
+        let on = UpdateRingGroup {
+            conference_members_only: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(on.check(), Ok(()));
+        let wire = serde_json::json!({ "conference_members_only": true });
+        assert_eq!(serde_json::to_value(&on).unwrap(), wire);
+        assert_eq!(serde_json::from_value::<UpdateRingGroup>(wire).unwrap(), on);
+
+        let mut group = serde_json::json!({
+            "id": "rg_1", "name": "Family", "phone_number": "+13105550000",
+            "is_active": true, "voicemail_guard": true, "timezone": "America/Los_Angeles",
+            "forward_numbers": [], "dsl": "",
+        });
+        let read =
+            |g: &serde_json::Value| -> RingGroup { serde_json::from_value(g.clone()).unwrap() };
+        assert!(!read(&group).conference_members_only);
+        group["conference_members_only"] = true.into();
+        assert!(read(&group).conference_members_only);
     }
 
     #[test]
