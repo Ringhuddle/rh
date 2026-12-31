@@ -100,7 +100,7 @@ In CI, set `RH_API_KEY` and skip `rh login`.
 | `rh ledger [--limit 1-200] [--cursor <c>]` | Charges, purchases, refunds and minutes used, newest first |
 | `rh groups list` | The account's ring groups, with their ids |
 | `rh groups get <group>` | One group's settings, steps and forwarding numbers, with their ids, then its warnings (a phone that keeps sending calls to voicemail) and the `rh` command that deals with each |
-| `rh groups update <group> [--name] [--voicemail-guard true\|false] [--show-caller-number true\|false] [--conference-members-only true\|false] [--timezone] [--dry-run]` | Change a group's settings |
+| `rh groups update <group> [--name] [--voicemail-guard true\|false] [--show-caller-number true\|false] [--conference-members-only true\|false] [--conference-until-last true\|false] [--timezone] [--dry-run]` | Change a group's settings |
 | `rh available-numbers <area code> [--contains GATE]` | RingHuddle numbers for sale |
 | `rh groups create <phone> --name <name> [service address] [--dry-run]` | Prints the Stripe Checkout page for a new group's subscription; the group appears once it's paid. The service address (the flags of `rh service-address set`) is optional, and printed on its invoices from the first |
 | `rh groups delete <group>` | Prints the link to confirm the delete on the site; deletes nothing itself |

@@ -104,6 +104,11 @@ pub struct RingGroupSummary {
     /// `conference` step in the call flow it does nothing.
     #[serde(default)]
     pub conference_members_only: bool,
+    /// Its conferences go on until the last person hangs up. When false, one
+    /// ends for everyone when the first caller hangs up. Without a
+    /// `conference` step in the call flow it does nothing.
+    #[serde(default)]
+    pub conference_until_last: bool,
     /// When the number first took a call. `None` for a new number that
     /// carriers may not route yet.
     #[serde(default)]
@@ -133,6 +138,11 @@ pub struct RingGroup {
     /// `conference` step in the call flow it does nothing.
     #[serde(default)]
     pub conference_members_only: bool,
+    /// Its conferences go on until the last person hangs up. When false, one
+    /// ends for everyone when the first caller hangs up. Without a
+    /// `conference` step in the call flow it does nothing.
+    #[serde(default)]
+    pub conference_until_last: bool,
     /// When the number first took a call. `None` for a new number that
     /// carriers may not route yet.
     #[serde(default)]
@@ -251,6 +261,12 @@ pub struct UpdateRingGroup {
     /// someone determined to get in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conference_members_only: Option<bool>,
+    /// Let the group's conferences go on until the last person hangs up,
+    /// instead of ending for everyone when the first caller does. Everyone on
+    /// the line uses minutes until they hang up, even someone left there
+    /// alone. A conference already running keeps the setting it started with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conference_until_last: Option<bool>,
     /// An IANA zone, e.g. `America/Los_Angeles`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,
@@ -2236,11 +2252,11 @@ mod tests {
         );
     }
 
-    /// Left out, the members-only setting isn't sent, so an update of
-    /// something else can't change it; a server that doesn't send it reads
+    /// Left out, the conference settings aren't sent, so an update of
+    /// something else can't change them; a server that doesn't send them reads
     /// as off.
     #[test]
-    fn a_members_only_conference_is_asked_for_by_name() {
+    fn the_conference_settings_are_asked_for_by_name() {
         assert_eq!(
             serde_json::to_value(UpdateRingGroup::default()).unwrap(),
             serde_json::json!({})
@@ -2264,6 +2280,17 @@ mod tests {
         assert!(!read(&group).conference_members_only);
         group["conference_members_only"] = true.into();
         assert!(read(&group).conference_members_only);
+
+        let last = UpdateRingGroup {
+            conference_until_last: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(last.check(), Ok(()));
+        let wire = serde_json::json!({ "conference_until_last": true });
+        assert_eq!(serde_json::to_value(&last).unwrap(), wire);
+        assert!(!read(&group).conference_until_last);
+        group["conference_until_last"] = true.into();
+        assert!(read(&group).conference_until_last);
     }
 
     #[test]

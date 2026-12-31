@@ -83,28 +83,25 @@ async fn rh(base: &str, args: &[&str]) -> (i32, String, String) {
 }
 
 #[tokio::test]
-async fn conference_members_only_is_sent_alone_when_given_alone() {
+async fn a_conference_setting_is_sent_alone_when_given_alone() {
     let (base, seen) = serve();
-    for value in ["true", "false"] {
-        let (code, out, err) = rh(
-            &base,
-            &[
-                "groups",
-                "update",
-                GROUP,
-                "--conference-members-only",
-                value,
-            ],
-        )
-        .await;
-        assert_eq!(code, 0, "{out}{err}");
-        let (line, body) = seen.lock().unwrap().pop().unwrap();
-        assert_eq!(line, format!("PATCH /api/v1/ring-groups/{GROUP} HTTP/1.1"));
-        assert_eq!(body, format!(r#"{{"conference_members_only":{value}}}"#));
+    for (flag, field) in [
+        ("--conference-members-only", "conference_members_only"),
+        ("--conference-until-last", "conference_until_last"),
+    ] {
+        for value in ["true", "false"] {
+            let (code, out, err) = rh(&base, &["groups", "update", GROUP, flag, value]).await;
+            assert_eq!(code, 0, "{out}{err}");
+            let (line, body) = seen.lock().unwrap().pop().unwrap();
+            assert_eq!(line, format!("PATCH /api/v1/ring-groups/{GROUP} HTTP/1.1"));
+            assert_eq!(body, format!(r#"{{"{field}":{value}}}"#));
+        }
     }
 
     let (code, out, err) = rh(&base, &["groups", "update", GROUP]).await;
     assert_ne!(code, 0, "{out}");
-    assert!(err.contains("--conference-members-only"), "{err}");
+    for flag in ["--conference-members-only", "--conference-until-last"] {
+        assert!(err.contains(flag), "{err}");
+    }
     assert!(seen.lock().unwrap().is_empty(), "nothing to send");
 }

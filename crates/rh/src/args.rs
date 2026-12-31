@@ -382,6 +382,11 @@ pub struct UpdateArgs {
     /// false). Does nothing without a conference step.
     #[arg(long)]
     pub conference_members_only: Option<bool>,
+    /// Let the group's conferences go on until the last person hangs up, not
+    /// until the first caller does (true or false). Does nothing without a
+    /// conference step.
+    #[arg(long)]
+    pub conference_until_last: Option<bool>,
     /// IANA timezone, e.g. America/Los_Angeles.
     #[arg(long)]
     pub timezone: Option<String>,

@@ -679,13 +679,18 @@ fn group_detail(rg: &v1::RingGroup) -> String {
         .steps
         .iter()
         .any(|s| s.mode == v1::StepDialMode::Conference);
-    if has_conference || rg.conference_members_only {
+    if has_conference || rg.conference_members_only || rg.conference_until_last {
         out += &format!(
-            "Conferences:     {} can call in\n",
+            "Conferences:     {} can call in; ends when {} hangs up\n",
             if rg.conference_members_only {
                 "only the group's phones"
             } else {
                 "anyone"
+            },
+            if rg.conference_until_last {
+                "the last person"
+            } else {
+                "the first caller"
             }
         );
     }
@@ -974,6 +979,7 @@ async fn update(args: UpdateArgs, target: &Target, json: bool, io: &mut Io<'_>) 
         voicemail_guard: args.voicemail_guard,
         show_caller_number: args.show_caller_number,
         conference_members_only: args.conference_members_only,
+        conference_until_last: args.conference_until_last,
         timezone: args.timezone,
         is_active: None,
     };
@@ -982,7 +988,7 @@ async fn update(args: UpdateArgs, target: &Target, json: bool, io: &mut Io<'_>) 
             Exit::Usage,
             "nothing_to_change",
             "Nothing to change: give --name, --voicemail-guard, --show-caller-number, \
-             --conference-members-only or --timezone.",
+             --conference-members-only, --conference-until-last or --timezone.",
         ));
     }
     change.check().map_err(refused)?;
@@ -2510,6 +2516,7 @@ mod tests {
             voicemail_guard: true,
             show_caller_number: false,
             conference_members_only: false,
+            conference_until_last: false,
             first_call_at: None,
             timezone: "America/Los_Angeles".into(),
             forward_numbers: Vec::new(),
@@ -2523,26 +2530,35 @@ mod tests {
         }
     }
 
-    /// Who may call into a conference is said where it matters: with a
-    /// conference step, or when the setting is on without one.
+    /// Who may call into a conference, and what ends it, is said where it
+    /// matters: with a conference step, or when a setting is on without one.
     #[test]
-    fn a_conference_group_says_who_may_call_in() {
+    fn a_conference_group_says_who_may_call_in_and_what_ends_it() {
         let mut rg = group(Vec::new());
         assert!(!group_detail(&rg).contains("Conferences:"));
         rg.steps[0].mode = v1::StepDialMode::Conference;
         let open = group_detail(&rg);
         assert!(
-            open.contains("\nConferences:     anyone can call in\n"),
+            open.contains(
+                "\nConferences:     anyone can call in; ends when the first caller hangs up\n"
+            ),
             "{open}"
         );
         rg.conference_members_only = true;
         let closed = group_detail(&rg);
         assert!(
-            closed.contains("\nConferences:     only the group's phones can call in\n"),
+            closed.contains("\nConferences:     only the group's phones can call in; ends when"),
             "{closed}"
         );
         rg.steps[0].mode = v1::StepDialMode::Sequential;
         assert!(group_detail(&rg).contains("only the group's phones can call in"));
+        rg.conference_members_only = false;
+        rg.conference_until_last = true;
+        let last = group_detail(&rg);
+        assert!(
+            last.contains("anyone can call in; ends when the last person hangs up\n"),
+            "{last}"
+        );
     }
 
     /// `rh groups get` ends with the group's warnings and what to do about
